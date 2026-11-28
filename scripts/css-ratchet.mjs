@@ -5,6 +5,7 @@
 // Needs Node 22.22+ (stylelint 18 engines). Stylelint, fast-glob and @projectwallace/css-analyzer are resolved from
 // CSS_GATE_TOOLS (a dir with node_modules), default: the current working directory.
 // Raw-value metrics (raw_color, raw_px) follow ics.org.vn bin/code-debt-check (css_color, css_px); see README "CSS gates".
+// booster_new (owner 2026-11-28, boosters never): any NEW specificity booster fails, independent of totals; cleanup never fails.
 import { createRequire } from 'node:module';
 import { readFileSync, statSync, appendFileSync } from 'node:fs';
 import path from 'node:path';
@@ -270,6 +271,280 @@ function tokenRefs(root, files) {
   return refs;
 }
 
+// ---- specificity boosters (booster_new) ----
+// Booster tokens per selector: #z_ (any count); IDs inside :is/:where/:not; weight-only :is/:where (repeated arg or
+// never-matching filler); repeated simple selector in a compound (.a.a, #a#a, [x][x], :root:root); consecutive
+// identical compounds (body body); BARE html/body/:root compound before another compound (body .x, html body).
+// Qualified compounds (html[data-x], body.page-id-1) are not boosters and stay in the key.
+// key = selector with every booster token removed, whitespace normalised. Per key: max(0, head - base) boosters.
+
+const SIMPLE_RE = /[.#][\w-]+|\[[^\]]*\]|:{1,2}[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?|[\w-]+/g;
+const PSEUDO_SPAN_RE = /:(is|where|not)\(/g;
+const SELF_NEG_RE = /^(.+?):not\(\s*\1\s*\)$/;
+
+// Index of the ')' that closes the '(' at open (quotes respected), or -1.
+function closeParen(s, open) {
+  let depth = 0;
+  let q = null;
+  for (let i = open; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === q) q = null;
+      continue;
+    }
+    if (c === '"' || c === "'") q = c;
+    else if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// Outermost :is()/:where()/:not() spans: [{start, end, name, args}].
+function pseudoSpans(text) {
+  const spans = [];
+  let from = 0;
+  for (;;) {
+    PSEUDO_SPAN_RE.lastIndex = from;
+    const m = PSEUDO_SPAN_RE.exec(text);
+    if (!m) break;
+    const open = m.index + m[0].length - 1;
+    const close = closeParen(text, open);
+    if (close < 0) break;
+    spans.push({ start: m.index, end: close + 1, name: m[1], args: text.slice(open + 1, close) });
+    from = close + 1;
+  }
+  return spans;
+}
+
+// Top-level comma split (quotes and brackets respected).
+function splitTopCommas(s) {
+  const out = [];
+  let depth = 0;
+  let q = null;
+  let from = 0;
+  const push = (end) => {
+    const piece = s.slice(from, end);
+    out.push({ text: piece.trim(), offset: from + (piece.length - piece.trimStart().length) });
+  };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === q) q = null;
+      continue;
+    }
+    if (c === '"' || c === "'") q = c;
+    else if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (c === ',' && depth === 0) {
+      push(i);
+      from = i + 1;
+    }
+  }
+  push(s.length);
+  return out;
+}
+
+// Selector of every style rule (comma-split) with its 1-based line. Comments blanked, strings kept.
+function ruleSelectors(src) {
+  const code = stripCss(src, true);
+  const nl = [];
+  for (let k = 0; k < code.length; k++) if (code[k] === '\n') nl.push(k);
+  const lineAt = (i) => {
+    let lo = 0;
+    let hi = nl.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (nl[mid] < i) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo + 1;
+  };
+  const out = [];
+  let start = 0;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c !== '{' && c !== ';' && c !== '}') continue;
+    if (c === '{') {
+      const raw = code.slice(start, i);
+      const text = raw.trim();
+      if (text && !text.startsWith('@')) {
+        const base = start + (raw.length - raw.trimStart().length);
+        for (const p of splitTopCommas(text)) {
+          if (p.text) out.push({ sel: p.text, line: lineAt(base + p.offset) });
+        }
+      }
+    }
+    start = i + 1;
+  }
+  return out;
+}
+
+// Compounds with their following combinator (' ', '>', '+', '~'); the last compound has comb ''.
+function parseCompounds(sel) {
+  const parts = [];
+  let cur = '';
+  let depth = 0;
+  let q = null;
+  const flush = () => {
+    if (cur) {
+      parts.push({ text: cur, comb: '' });
+      cur = '';
+    }
+  };
+  for (const c of sel) {
+    if (q) {
+      cur += c;
+      if (c === q) q = null;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      q = c;
+      cur += c;
+      continue;
+    }
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    if (depth === 0 && /[\s>+~]/.test(c)) {
+      flush();
+      if (parts.length) {
+        const last = parts[parts.length - 1];
+        if (/[>+~]/.test(c)) last.comb = c;
+        else if (!last.comb) last.comb = ' ';
+      }
+      continue;
+    }
+    cur += c;
+  }
+  flush();
+  return parts;
+}
+
+// :is()/:where() whose arguments repeat one selector, or hold a never-matching filler (empty, :not(*), X:not(X)).
+function isWeightOnly(args) {
+  const seen = new Set();
+  for (const a of splitTopCommas(args).map((p) => p.text)) {
+    if (a === '' || /:not\(\s*\*\s*\)/.test(a) || SELF_NEG_RE.test(a)) return true;
+    if (seen.has(a)) return true;
+    seen.add(a);
+  }
+  return false;
+}
+
+// {key, count}: count = booster tokens in one selector; key = the selector with those tokens removed.
+function boosterScan(sel) {
+  let count = 0;
+  let parts = parseCompounds(sel);
+
+  // 1. weight-only :is()/:where() wrappers: removed whole
+  parts = parts.map((p) => {
+    let text = p.text;
+    for (const sp of pseudoSpans(text).reverse()) {
+      if ((sp.name === 'is' || sp.name === 'where') && isWeightOnly(sp.args)) {
+        text = text.slice(0, sp.start) + text.slice(sp.end);
+        count++;
+      }
+    }
+    return { ...p, text };
+  });
+
+  // 2. IDs inside :is()/:where()/:not() arguments (includes #z_ there). A wrapper left with no argument is dropped,
+  // so a stripped :not(#z_#z_) key matches the stripped selector.
+  parts = parts.map((p) => {
+    let text = p.text;
+    for (const sp of pseudoSpans(text).reverse()) {
+      const ids = sp.args.match(/#[\w-]+/g);
+      if (ids) {
+        count += ids.length;
+        const rest = splitTopCommas(sp.args.replace(/#[\w-]+/g, '')).map((x) => x.text).filter(Boolean);
+        const repl = rest.length ? `:${sp.name}(${rest.join(',')})` : '';
+        text = text.slice(0, sp.start) + repl + text.slice(sp.end);
+      }
+    }
+    return { ...p, text };
+  });
+
+  // 3. #z_ anywhere else
+  parts = parts.map((p) => ({
+    ...p,
+    text: p.text.replace(/#z_[\w-]*/g, () => {
+      count++;
+      return '';
+    }),
+  }));
+
+  // 4. repeated simple selector inside a compound (.a.a, #a#a, [x][x], :root:root): keep the first
+  parts = parts
+    .map((p) => {
+      const seen = new Set();
+      const dups = [];
+      for (const m of p.text.matchAll(SIMPLE_RE)) {
+        if (seen.has(m[0])) dups.push([m.index, m[0].length]);
+        else seen.add(m[0]);
+      }
+      let text = p.text;
+      for (const [i, n] of dups.reverse()) text = text.slice(0, i) + text.slice(i + n);
+      count += dups.length;
+      return { ...p, text };
+    })
+    .filter((p) => p.text);
+
+  // 5. BARE html/body/:root compound before another compound (body .x, html body, :root .x). A qualified compound
+  // (html[data-x], body.page-id-1, html.dark, body:has(..)) changes which elements match: not a booster, stays in the key.
+  for (let i = 0; i < parts.length - 1; ) {
+    if (/^(html|body|:root)$/.test(parts[i].text)) {
+      count++;
+      parts.splice(i, 1);
+    } else i++;
+  }
+
+  // 6. consecutive identical compounds joined by descendant or child (.a .a, body body, .a > .a): keep the first.
+  // Sibling combinators are exempt (li + li, .x ~ .x is a normal sibling rule, not a weight trick).
+  for (let i = 1; i < parts.length; ) {
+    const comb = parts[i - 1].comb.trim();
+    if (parts[i].text === parts[i - 1].text && (comb === '' || comb === '>')) {
+      count++;
+      parts.splice(i, 1);
+    } else i++;
+  }
+
+  const key = parts
+    .map((p, i) => (i === parts.length - 1 ? p.text : `${p.text}${p.comb.trim() ? ` ${p.comb.trim()} ` : ' '}`))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*,\s*/g, ',')
+    .trim();
+  return { key, count };
+}
+
+// key -> {n: boosters summed over HEAD/BASE selectors with that key, sites: [{sel, at, n}]}
+function boosterTable(root, files) {
+  const byKey = new Map();
+  for (const f of files) {
+    for (const s of ruleSelectors(readText(root, f))) {
+      const { key, count } = boosterScan(s.sel);
+      if (!byKey.has(key)) byKey.set(key, { n: 0, sites: [] });
+      const e = byKey.get(key);
+      e.n += count;
+      if (count) e.sites.push({ sel: s.sel, at: `${f}:${s.line}`, n: count });
+    }
+  }
+  return byKey;
+}
+
+// booster_new = sum over keys of max(0, head boosters - base boosters).
+function boosterNew(baseMap, headMap) {
+  let total = 0;
+  const offenders = [];
+  for (const [key, h] of headMap) {
+    const add = Math.max(0, h.n - (baseMap.get(key)?.n || 0));
+    if (add > 0) {
+      total += add;
+      offenders.push({ key, add, sites: h.sites });
+    }
+  }
+  return { total, offenders };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const base = path.resolve(opts.base);
@@ -321,6 +596,9 @@ async function main() {
   add('token_dup_new', 0, dupNew.length, dupNew.length > 0);
   // Warn-only unless --strict-tokens: Bricks content can reference tokens that CI cannot see.
   add('token_unused_new', 0, unusedNew.length, opts.strictTokens && unusedNew.length > 0, !opts.strictTokens);
+  // Hard fail, independent of totals: a new or heavier booster fails even if another one was removed.
+  const boost = boosterNew(boosterTable(base, baseFiles), boosterTable(head, headFiles));
+  add('booster_new', 0, boost.total, boost.total > 0);
 
   const lines = [
     '| metric | base | head | delta | status |',
@@ -353,6 +631,11 @@ async function main() {
   }
   if (failed.length) {
     for (const r of failed) console.error(`::error::ratchet failed: ${r.metric} ${r.base} -> ${r.head}`);
+    for (const o of boost.offenders) {
+      for (const site of o.sites) {
+        console.error(`::error::booster_new: ${site.sel} at ${site.at} (boosters ${site.n}, key "${o.key}")`);
+      }
+    }
     process.exitCode = 1;
   } else {
     console.log('ratchet: ok');

@@ -18,6 +18,11 @@ module.exports = {
       // REIKA CONDITIONAL SELECTORS (css-authoring §I.13, owner 2026-11-27): :is() around :not() or an ID
       '/:is\\([^)]*:not\\(/',
       '/:is\\([^)]*#/',
+      // owner 2026-11-28: boosters never (doubled class, doubled ID, :root:root, body body)
+      '/:root:root/',
+      '/\\.([\\w-]+)\\.\\1(?![\\w-])/',
+      '/#([\\w-]+)#\\1(?![\\w-])/',
+      '/body\\s+body/',
     ],
     // REIKA §I.13 (owner 2026-11-27): no :not()/:has(), no attribute substring operators
     'selector-pseudo-class-disallowed-list': ['not', 'has'],
