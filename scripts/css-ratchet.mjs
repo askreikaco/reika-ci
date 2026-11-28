@@ -32,7 +32,7 @@ powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandy
 silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet
 wheat white whitesmoke yellow yellowgreen`.split(/\s+/);
 const NAMED_RE = new RegExp(`(?<![\\w.#-])(${NAMED_COLORS.join('|')})(?![\\w-])`, 'gi');
-const HEX_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])/g;
+export const HEX_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])/g;
 const FN_COLOR_RE = /\b(?:rgba?|hsla?)\(/gi;
 const PX_RE = /(?<![\w.])([+-]?(?:\d+\.?\d*|\.\d+))px\b/g;
 
@@ -88,7 +88,7 @@ async function lintTree(root, files) {
   return counts;
 }
 
-function analyzeTree(root, files) {
+export function analyzeTree(root, files) {
   const totals = { importants: 0, ids: 0, maxSpecificity: [0, 0, 0], bytes: 0, selectors: 0 };
   for (const f of files) {
     const css = readFileSync(path.join(root, f), 'utf8');
@@ -166,7 +166,7 @@ function cssSegments(code) {
 
 // Declarations {prop, value}. Prop keeps its case (custom properties are case-sensitive).
 // Skips at-rules and selectors, so @media/@container params are never declarations.
-function cssDeclarations(src, { keepStrings = false, keepUrl = false } = {}) {
+export function cssDeclarations(src, { keepStrings = false, keepUrl = false } = {}) {
   const out = [];
   for (const s of cssSegments(stripCss(src, keepStrings))) {
     if (s.term === '{' || !s.text || s.text.startsWith('@')) continue;
@@ -517,7 +517,7 @@ function boosterScan(sel) {
 }
 
 // key -> {n: boosters summed over HEAD/BASE selectors with that key, sites: [{sel, at, n}]}
-function boosterTable(root, files) {
+export function boosterTable(root, files) {
   const byKey = new Map();
   for (const f of files) {
     for (const s of ruleSelectors(readText(root, f))) {
@@ -532,7 +532,7 @@ function boosterTable(root, files) {
 }
 
 // booster_new = sum over keys of max(0, head boosters - base boosters).
-function boosterNew(baseMap, headMap) {
+export function boosterNew(baseMap, headMap) {
   let total = 0;
   const offenders = [];
   for (const [key, h] of headMap) {
@@ -642,7 +642,8 @@ async function main() {
   }
 }
 
-main().catch((e) => {
+const isEntry = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isEntry) main().catch((e) => {
   console.error(e && e.stack ? e.stack : e);
   process.exitCode = 2;
 });

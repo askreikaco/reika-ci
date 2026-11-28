@@ -1,0 +1,27 @@
+{
+    "schema": 1,
+    "id": 1,
+    "post_type": "page",
+    "slug": "fixture",
+    "meta": {
+        "_bricks_page_content_2": [
+            {
+                "id": "el1",
+                "name": "div",
+                "settings": {
+                    "_cssId": "hero",
+                    "_cssCustom": "%root%{padding:var(--sp-m)}\n%root% .t:hover{gap:var(--sp-s)}\n#z_hero .t{gap:var(--sp-m)}",
+                    "_cssCustom:tablet_portrait": "%root%{padding:var(--sp-s)}",
+                    "_background": {
+                        "color": {
+                            "id": "pal1"
+                        }
+                    }
+                }
+            }
+        ],
+        "_bricks_page_settings": {
+            "customCss": "/* page */\n.root-ph{color:var(--text)}"
+        }
+    }
+}

@@ -1,0 +1,19 @@
+[
+    {
+        "id": "aa1111",
+        "name": "ics-card",
+        "settings": {
+            "_typography": {
+                "color": {
+                    "raw": "var(--text)"
+                }
+            },
+            "_cssCustom": "%root%:hover{transform:translateY(-2px)}"
+        }
+    },
+    {
+        "id": "bb2222",
+        "name": "ics-empty",
+        "settings": []
+    }
+]
