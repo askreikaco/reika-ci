@@ -48,4 +48,13 @@ run 0 "token unused new: warn only"           base unused
 run 1 "token unused new: strict fails"        base unused --strict-tokens
 run 0 "token used new: strict passes"         base used --strict-tokens
 
+# booster_new (owner 2026-11-28, boosters never): a new booster fails whatever the totals do
+run 1 "booster: adding :is(.x,#z_) .y fails"                    base booster-add-is
+run 1 "booster: adding :root:root .x fails"                     base booster-add-root
+run 1 "booster: adding .a.a fails"                              base booster-add-dup
+run 0 "booster: stripping :is(.x,#z_) .y to .x .y passes"       booster-strip-base booster-strip-head
+run 0 "booster: two #z_ reduced to one passes"                  booster-partial-base booster-partial-head
+run 0 "booster: unchanged booster moved to another file passes" booster-move-base booster-move-head
+run 1 "booster: remove one, add a different new one fails"      booster-swap-base booster-swap-head
+
 echo "all css-ratchet metric self-tests passed"
