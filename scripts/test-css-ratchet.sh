@@ -69,6 +69,9 @@ metric pos  "booster: html body .a added fails"                     base booster
 metric pos  "booster: bare body .a added fails"                     base booster-body-add booster_new
 metric zero "booster: html[data-x=\"2\"] .a added passes"          base booster-attr-add booster_new
 metric zero "booster: body.page-id-1 .a added passes"               base booster-page-add booster_new
+metric zero "booster: exact strip3 line unchanged in base and head passes" booster-exact-base booster-exact-head booster_new
+metric zero "booster: :not(a, b) comma list unchanged passes"       booster-notcomma-base booster-notcomma-head booster_new
+metric pos  "booster: :not(.a, header *) added to a booster selector fails" booster-notcomma-changed-base booster-notcomma-changed-head booster_new
 
 # booster_new (owner 2026-11-28, boosters never): a new booster fails whatever the totals do
 run 1 "booster: adding :is(.x,#z_) .y fails"                    base booster-add-is

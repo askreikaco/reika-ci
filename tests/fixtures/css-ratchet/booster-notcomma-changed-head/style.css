@@ -1,0 +1,4 @@
+:root { --brand: #123456; }
+.a { color: var(--brand); margin: 0; }
+.legacy { color: #fff; }
+html body section:not(.ics-bg-black, header *){color: red;}

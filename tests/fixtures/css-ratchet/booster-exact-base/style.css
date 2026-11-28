@@ -1,0 +1,4 @@
+:root { --brand: #123456; }
+.a { color: var(--brand); margin: 0; }
+.legacy { color: #fff; }
+html body, html body section[class*="ics-bg-"]:not(.ics-bg-black, header *){background-image: var(--ht-img);background-size: 6px 6px;background-position: 0 0, 3px 3px;background-repeat: repeat;}
