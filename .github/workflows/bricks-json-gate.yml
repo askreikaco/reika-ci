@@ -1,0 +1,95 @@
+# Reusable Bricks JSON gate: the snapshot branch (default site-content) at HEAD vs HEAD~1 for one env folder.
+# Custom CSS inside Bricks data gets the css-ratchet checks (booster_new, !important, id selectors, raw hex, bytes);
+# counts (global classes, empty classes, variables) never rise. Legacy debt does not block (ratchet vs previous snapshot).
+# Caller (ics.org.vn, branch site-content):
+#   jobs:
+#     bricks-json:
+#       uses: askreikaco/reika-ci/.github/workflows/bricks-json-gate.yml@main
+#       with:
+#         env: staging
+name: bricks-json-gate
+on:
+  workflow_call:
+    inputs:
+      env:
+        description: snapshot folder under site-content/ (staging or production)
+        type: string
+        default: staging
+      branch:
+        description: caller branch that holds the snapshots
+        type: string
+        default: site-content
+      runner:
+        description: runner label; empty uses vars.CI_RUNNER, then reika-ci
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  ratchet:
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'reika-ci' }}
+    timeout-minutes: 10
+    steps:
+      - name: checkout caller snapshot branch (HEAD and HEAD~1)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          path: head
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: extract previous snapshot (HEAD~1)
+        id: base
+        env:
+          SNAP_ENV: ${{ inputs.env }}
+        run: |
+          set -euo pipefail
+          case "$SNAP_ENV" in staging|production) ;; *) echo "::error::env must be staging or production"; exit 2 ;; esac
+          if ! git -C head rev-parse -q --verify HEAD~1 >/dev/null; then
+            echo "::notice::no previous snapshot commit: nothing to compare"
+            echo "has=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! git -C head cat-file -e "HEAD~1:site-content/$SNAP_ENV" 2>/dev/null; then
+            echo "::notice::site-content/$SNAP_ENV absent at HEAD~1: nothing to compare"
+            echo "has=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          mkdir -p _base
+          git -C head archive HEAD~1 "site-content/$SNAP_ENV" | tar -x -C _base
+          echo "has=true" >> "$GITHUB_OUTPUT"
+
+      - name: checkout reika-ci gate sources (same ref as this workflow)
+        uses: actions/checkout@v4
+        with:
+          repository: askreikaco/reika-ci
+          ref: ${{ github.job_workflow_sha }}
+          path: .gate-src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: install gate tools (outside the repo, no-save; needs node 22.22+ on the runner)
+        env:
+          TOOLS_DIR: ${{ runner.temp }}/bricks-json-gate
+        run: |
+          set -euo pipefail
+          node --version
+          mkdir -p "$TOOLS_DIR"
+          cd "$TOOLS_DIR"
+          npm init -y > /dev/null
+          npm i --ignore-scripts --save-exact stylelint@18.1.0 @projectwallace/css-analyzer@10.0.0 fast-glob@3.3.3
+
+      - name: gate self-test (fixtures)
+        if: steps.base.outputs.has == 'true'
+        env:
+          CSS_GATE_TOOLS: ${{ runner.temp }}/bricks-json-gate
+        run: bash .gate-src/scripts/test-bricks-json-ratchet.sh
+
+      - name: bricks-json ratchet (HEAD~1 vs HEAD)
+        if: steps.base.outputs.has == 'true'
+        env:
+          CSS_GATE_TOOLS: ${{ runner.temp }}/bricks-json-gate
+          SNAP_ENV: ${{ inputs.env }}
+        run: |
+          set -euo pipefail
+          node .gate-src/scripts/bricks-json-ratchet.mjs --base "_base/site-content/$SNAP_ENV" --head "head/site-content/$SNAP_ENV"
