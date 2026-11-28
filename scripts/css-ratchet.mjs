@@ -274,7 +274,8 @@ function tokenRefs(root, files) {
 // ---- specificity boosters (booster_new) ----
 // Booster tokens per selector: #z_ (any count); IDs inside :is/:where/:not; weight-only :is/:where (repeated arg or
 // never-matching filler); repeated simple selector in a compound (.a.a, #a#a, [x][x], :root:root); consecutive
-// identical compounds (body body); html/body/:root compound before another compound (body .x, html body, :root .x).
+// identical compounds (body body); BARE html/body/:root compound before another compound (body .x, html body).
+// Qualified compounds (html[data-x], body.page-id-1) are not boosters and stay in the key.
 // key = selector with every booster token removed, whitespace normalised. Per key: max(0, head - base) boosters.
 
 const SIMPLE_RE = /[.#][\w-]+|\[[^\]]*\]|:{1,2}[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?|[\w-]+/g;
@@ -487,9 +488,10 @@ function boosterScan(sel) {
     })
     .filter((p) => p.text);
 
-  // 5. html/body/:root compound before another compound (body .x, html body, :root .x, body.home .x)
+  // 5. BARE html/body/:root compound before another compound (body .x, html body, :root .x). A qualified compound
+  // (html[data-x], body.page-id-1, html.dark, body:has(..)) changes which elements match: not a booster, stays in the key.
   for (let i = 0; i < parts.length - 1; ) {
-    if (/^(html|body|:root)(?![\w-])/.test(parts[i].text)) {
+    if (/^(html|body|:root)$/.test(parts[i].text)) {
       count++;
       parts.splice(i, 1);
     } else i++;

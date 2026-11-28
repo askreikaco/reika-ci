@@ -22,6 +22,22 @@ run() {
   fi
 }
 
+# metric <want: zero|pos> <label> <base-fixture> <head-fixture> <metric>
+# Asserts on one table row only, so stylelint's own rules cannot change the verdict.
+metric() {
+  local want=$1 label=$2 base=$3 head=$4 name=$5 out row val
+  out=$(node "$GATE" --base "$FX/$base" --head "$FX/$head" --glob '**/*.css' 2>&1)
+  row=$(grep -E "^\| $name \|" <<<"$out")
+  val=$(awk -F'|' '{gsub(/ /,"",$4); print $4}' <<<"$row")
+  if { [ "$want" = zero ] && [ "$val" = 0 ]; } || { [ "$want" = pos ] && [ -n "$val" ] && [ "$val" -gt 0 ]; }; then
+    echo "PASS $label ($name head=$val)"
+  else
+    echo "FAIL $label (want $want, $name head=$val)"
+    echo "$out"
+    exit 1
+  fi
+}
+
 # raw_color
 run 1 "raw_color worse fails"                 base color-bad
 run 0 "raw_color equal passes"                base color-ok
@@ -47,6 +63,12 @@ run 1 "token dup: two new literals with same value fail" base literal-pair
 run 0 "token unused new: warn only"           base unused
 run 1 "token unused new: strict fails"        base unused --strict-tokens
 run 0 "token used new: strict passes"         base used --strict-tokens
+
+# booster_new: bare html/body/:root prefixes count, qualified compounds do not (owner/reviewer 2026-11-28)
+metric pos  "booster: html body .a added fails"                     base booster-htmlbody-add booster_new
+metric pos  "booster: bare body .a added fails"                     base booster-body-add booster_new
+metric zero "booster: html[data-x=\"2\"] .a added passes"          base booster-attr-add booster_new
+metric zero "booster: body.page-id-1 .a added passes"               base booster-page-add booster_new
 
 # booster_new (owner 2026-11-28, boosters never): a new booster fails whatever the totals do
 run 1 "booster: adding :is(.x,#z_) .y fails"                    base booster-add-is
