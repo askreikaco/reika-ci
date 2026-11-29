@@ -46,7 +46,7 @@ jobs:
           CSS_GATE_TOOLS: ${{ runner.temp }}/css-gate
         run: bash scripts/test-css-ratchet.sh
 
-      - name: bricks-json ratchet self-test (fixtures, 5 cases)
+      - name: bricks-json ratchet self-test (fixtures, 10 cases incl. net CSS gate)
         env:
           CSS_GATE_TOOLS: ${{ runner.temp }}/css-gate
         run: bash scripts/test-bricks-json-ratchet.sh
