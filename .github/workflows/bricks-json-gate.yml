@@ -1,6 +1,8 @@
 # Reusable Bricks JSON gate: the snapshot branch (default site-content) at HEAD vs HEAD~1 for one env folder.
-# Custom CSS inside Bricks data gets the css-ratchet checks (booster_new, !important, id selectors, raw hex, bytes);
-# counts (global classes, empty classes, variables) never rise. Legacy debt does not block (ratchet vs previous snapshot).
+# Custom CSS inside Bricks data gets the css-ratchet checks (booster_new, !important, id selectors, raw hex).
+# Net CSS gate (owner 2026-11-29): Bricks custom CSS bytes + theme CSS bytes (themes/**/*.css of the caller's default
+# branch at each snapshot time) must not rise. New non-empty global classes are allowed; new empty ones fail.
+# Legacy debt does not block (ratchet vs previous snapshot).
 # Caller (ics.org.vn, branch site-content):
 #   jobs:
 #     bricks-json:
@@ -59,6 +61,37 @@ jobs:
           git -C head archive HEAD~1 "site-content/$SNAP_ENV" | tar -x -C _base
           echo "has=true" >> "$GITHUB_OUTPUT"
 
+      - name: checkout caller default branch with history (theme CSS at snapshot times)
+        if: steps.base.outputs.has == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+          path: caller
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: theme CSS at the previous and the latest snapshot time
+        id: theme
+        if: steps.base.outputs.has == 'true'
+        run: |
+          set -euo pipefail
+          # Snapshot commits carry the time of the snapshot; the theme is the caller's main as it was then.
+          base_ts=$(git -C head show -s --format=%cI HEAD~1)
+          head_ts=$(git -C head show -s --format=%cI HEAD)
+          base_sha=$(git -C caller rev-list -1 --before="$base_ts" HEAD)
+          head_sha=$(git -C caller rev-list -1 --before="$head_ts" HEAD)
+          if [ -z "$base_sha" ] || [ -z "$head_sha" ]; then echo "::error::no caller main commit before a snapshot time"; exit 2; fi
+          echo "theme base: main at $base_ts = $base_sha"
+          echo "theme head: main at $head_ts = $head_sha"
+          mkdir -p _theme_base _theme_head
+          for pair in "$base_sha:_theme_base" "$head_sha:_theme_head"; do
+            sha=${pair%%:*}; dir=${pair#*:}
+            # A commit without a themes/ folder has no theme CSS (0 bytes).
+            if git -C caller cat-file -e "$sha:themes" 2>/dev/null; then
+              git -C caller archive "$sha" themes | tar -x -C "$dir"
+            fi
+          done
+
       - name: checkout reika-ci gate sources (same ref as this workflow)
         uses: actions/checkout@v4
         with:
@@ -85,11 +118,12 @@ jobs:
           CSS_GATE_TOOLS: ${{ runner.temp }}/bricks-json-gate
         run: bash .gate-src/scripts/test-bricks-json-ratchet.sh
 
-      - name: bricks-json ratchet (HEAD~1 vs HEAD)
+      - name: bricks-json ratchet (HEAD~1 vs HEAD, net CSS gate)
         if: steps.base.outputs.has == 'true'
         env:
           CSS_GATE_TOOLS: ${{ runner.temp }}/bricks-json-gate
           SNAP_ENV: ${{ inputs.env }}
         run: |
           set -euo pipefail
-          node .gate-src/scripts/bricks-json-ratchet.mjs --base "_base/site-content/$SNAP_ENV" --head "head/site-content/$SNAP_ENV"
+          node .gate-src/scripts/bricks-json-ratchet.mjs --base "_base/site-content/$SNAP_ENV" --head "head/site-content/$SNAP_ENV" \
+            --theme-base-dir _theme_base --theme-head-dir _theme_head
