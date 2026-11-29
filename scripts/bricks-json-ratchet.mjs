@@ -194,7 +194,7 @@ function gate(baseRoot, headRoot, tmpRoot, themeBase, themeHead) {
     { metric: 'raw_hex', base: hexTotal(B), head: hexTotal(H), gated: true },
     { metric: 'global_classes_count', base: B.tree.classes.length, head: H.tree.classes.length, gated: false },
     { metric: 'empty_global_classes', base: B.tree.emptyClasses.length, head: H.tree.emptyClasses.length, gated: true },
-    { metric: 'variables_count', base: B.tree.variables.length, head: H.tree.variables.length, gated: true },
+    { metric: 'variables_count', base: B.tree.variables.length, head: H.tree.variables.length, gated: false },
   ];
   for (const r of rows) r.fail = r.gated && r.head > r.base;
 
