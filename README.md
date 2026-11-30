@@ -20,7 +20,7 @@ Ratchet gates for legacy repos: each gate compares the BASE ref with the HEAD an
 
 CSS (`css-gates.yml`): stylelint violations per rule (`configs/stylelint/reika.cjs`), `!important` count, ID selectors, total bytes (slack 2048 by default). Table goes to the job summary.
 Also: `raw_color` / `raw_px` (raw colour literals and px in declarations, counted like ics.org.vn `code-debt-check`; border/shadow px and custom-property definitions are exempt), `token_dup_new` (a new literal custom property whose value repeats another literal token: fails; a pure `var(--x)` alias is never a duplicate) and `token_unused_new` (a new custom property with no `var(--name)` in css/js/php: warns, fails with `strict_tokens: true`). Consumers pass `token_glob` for their token file, where raw values are allowed.
-`booster_new` (owner 2026-11-28, boosters never): per selector key (selector minus its booster tokens: `#z_`, IDs in `:is/:where/:not`, repeated simple selectors, bare `html`/`body`/`:root` prefixes (qualified ones such as `body.page-id-1` are not boosters), weight-only `:is/:where`), any new or heavier booster fails whatever the totals do; cleanup never fails.
+`booster_new` (owner 2026-11-28, boosters never): per selector key (selector minus its booster tokens: `#z_`, IDs in `:is/:where/:not`, repeated simple selectors, bare `html`/`body`/`:root` prefixes (qualified ones such as `body.page-id-1` are not boosters), weight-only `:is/:where`), any new or heavier booster fails whatever the totals do; narrowing an existing :is/:where argument list is not new (allowance = the base selector's boosters, used once); cleanup never fails.
 ```yaml
 jobs:
   css:

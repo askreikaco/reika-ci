@@ -1,0 +1,2 @@
+html body :is(.a,.b) .x{color:red}
+html body :is(.a,.c) .x{color:red}
