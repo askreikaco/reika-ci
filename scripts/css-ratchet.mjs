@@ -531,12 +531,65 @@ export function boosterTable(root, files) {
   return byKey;
 }
 
-// booster_new = sum over keys of max(0, head boosters - base boosters).
+// Key with its outermost :is()/:where() groups replaced by a placeholder: {skel, groups}; groups = trimmed argument sets.
+function narrowShape(key) {
+  const spans = pseudoSpans(key).filter((sp) => sp.name === 'is' || sp.name === 'where');
+  let skel = key;
+  for (const sp of [...spans].reverse()) skel = skel.slice(0, sp.start) + `:${sp.name}()` + skel.slice(sp.end);
+  const groups = spans.map(
+    (sp) =>
+      new Set(
+        splitTopCommas(sp.args)
+          .map((p) => p.text.replace(/\s+/g, ' '))
+          .filter(Boolean),
+      ),
+  );
+  return { skel, groups };
+}
+
+// True when head narrows base: same text outside the groups, and every group's head argument set is a non-empty subset of base's.
+function narrows(head, base) {
+  if (head.groups.length !== base.groups.length || head.groups.length === 0) return false;
+  return head.groups.every((h, i) => h.size > 0 && [...h].every((a) => base.groups[i].has(a)));
+}
+
+// booster_new = sum over keys of the head boosters that are not covered by base boosters.
+// Exact key first. Then a head key with a remainder may be covered by a base key it narrows (same key with some
+// :is()/:where() argument removed). Each base key's boosters form a pool that is used once: exact matches draw first,
+// narrowings draw after, so one base booster cannot excuse two head keys.
 export function boosterNew(baseMap, headMap) {
+  const pool = new Map([...baseMap].map(([k, v]) => [k, v.n]));
+  const need = new Map();
+  for (const [key, h] of headMap) {
+    const exact = baseMap.get(key);
+    if (exact) pool.set(key, pool.get(key) - Math.min(h.n, exact.n));
+    need.set(key, Math.max(0, h.n - (exact ? exact.n : 0)));
+  }
+  const shapes = new Map();
+  for (const key of baseMap.keys()) {
+    const sh = narrowShape(key);
+    if (!shapes.has(sh.skel)) shapes.set(sh.skel, []);
+    shapes.get(sh.skel).push({ key, shape: sh });
+  }
+  for (const [key] of headMap) {
+    let left = need.get(key);
+    if (left <= 0) continue;
+    const hs = narrowShape(key);
+    for (const cand of shapes.get(hs.skel) || []) {
+      if (left <= 0) break;
+      if (cand.key === key || !narrows(hs, cand.shape)) continue;
+      const take = Math.min(left, pool.get(cand.key));
+      if (take > 0) {
+        pool.set(cand.key, pool.get(cand.key) - take);
+        left -= take;
+      }
+    }
+    need.set(key, left);
+  }
   let total = 0;
   const offenders = [];
   for (const [key, h] of headMap) {
-    const add = Math.max(0, h.n - (baseMap.get(key)?.n || 0));
+    const add = need.get(key);
     if (add > 0) {
       total += add;
       offenders.push({ key, add, sites: h.sites });

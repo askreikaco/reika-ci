@@ -82,4 +82,10 @@ run 0 "booster: two #z_ reduced to one passes"                  booster-partial-
 run 0 "booster: unchanged booster moved to another file passes" booster-move-base booster-move-head
 run 1 "booster: remove one, add a different new one fails"      booster-swap-base booster-swap-head
 
+# booster_new narrowing (owner 2026-11-30): narrowing an existing :is/:where list is not new; allowance = base boosters, used once
+metric zero "narrow: :is list minus .tm-well (booster count same) passes" booster-narrow-base booster-narrow-head booster_new
+metric pos  "narrow: :is list gains an arg (widened) fails"             booster-narrow-base booster-widen-head booster_new
+metric pos  "narrow: narrowed list plus extra #z_ (heavier) fails"     booster-narrow-base booster-narrow-heavier-head booster_new
+metric pos  "narrow: two head selectors narrow one base (pool used once) fails" booster-two-base booster-two-head booster_new
+
 echo "all css-ratchet metric self-tests passed"
