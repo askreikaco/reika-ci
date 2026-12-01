@@ -28,7 +28,7 @@ jobs:
     with:
       css_glob: 'css/**/*.css'
       # bytes_slack: 2048
-      # runner: ubuntu-latest
+      # runner: my-label   # default: vars.CI_RUNNER, then reika-ci
 ```
 
 PHP (`php-gates.yml`): `php -l` on changed `*.php` files (hard fail), then PHPCS with WordPress-Coding-Standards 3.4.1 on the same files as a ratchet (error count must not rise).
@@ -50,14 +50,16 @@ Excepted `!important` lines are not counted. A disable without a `-- <reason>` p
 
 Planned, not yet in this repo: Knip (dead code), Lighthouse CI (budgets), Playwright (browser tests).
 
-## Use
+Node app (`node-app.yml`): install, optional build, test. Inputs: `runner`, `node-version` (22), `working-directory` (.), `install-command` (npm ci), `test-command` (npm test), `build-command` (empty = skip).
 ```yaml
 jobs:
   ci:
     uses: askreikaco/reika-ci/.github/workflows/node-app.yml@v1
     with:
-      runs-on: ubuntu-latest
-      test-map: tests/test-map.json
+      # runner: my-label   # default: vars.CI_RUNNER, then reika-ci
+      test-command: 'npm test'
 ```
+
+Runner: every reusable workflow takes `runner` (empty = `vars.CI_RUNNER`, then `reika-ci`). No GitHub-hosted labels.
 
 License: Apache-2.0.

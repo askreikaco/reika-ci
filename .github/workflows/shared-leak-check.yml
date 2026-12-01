@@ -19,6 +19,10 @@ on:
         description: extra git pathspec excludes, space-separated (e.g. ':!ops/**')
         type: string
         default: ''
+      runner:
+        description: runner label; empty uses vars.CI_RUNNER, then reika-ci
+        type: string
+        default: ''
     secrets:
       LEAK_DENYLIST:
         required: false
@@ -28,7 +32,7 @@ permissions:
 
 jobs:
   leak:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'reika-ci' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

@@ -64,6 +64,15 @@ jobs:
           test "$rc" -eq 1 || { echo "::error::expected exit 1 for bad fixture, got $rc"; exit 1; }
           echo "bad fixture: exit 1 as expected"
 
+  node-app:
+    # Reusable workflow on our runner: same-repo PRs and pushes only, so fork PR code never reaches our machines.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/node-app.yml
+    with:
+      working-directory: tests/fixtures/node-app
+      install-command: 'npm install --ignore-scripts'
+      test-command: 'npm test'
+
   php-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
