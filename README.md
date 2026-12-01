@@ -62,4 +62,6 @@ jobs:
 
 Runner: every reusable workflow takes `runner` (empty = `vars.CI_RUNNER`, then `reika-ci`). Private repos use the default; public repos may pass `runner: ubuntu-latest`.
 
+Timeout: every reusable workflow takes `timeout-minutes` (number, default 30) and applies it to each of its jobs, so a hung job self-fails instead of sitting `in_progress`. Raise it for a slow suite, e.g. `timeout-minutes: 45`.
+
 License: Apache-2.0.
