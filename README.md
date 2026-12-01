@@ -74,6 +74,26 @@ jobs:
       # runner: my-label              # default reika-ci
 ```
 
+Build and push image (`build-push-image.yml`): builds the image on the owner's PC build runner (`runner`, default `reika-pc-build`), pushes `image:<sha>` and a `buildcache` tag to GHCR (registry cache, `mode=max`, no provenance), and outputs `digest` and `image_ref` (`image@sha256:...`). Inputs: `image` (required, lowercase), `runner`, `fallback_runner` (empty = none; runs only if the primary build did not succeed; uses `reika-heavy image-build -- ...` when that CLI exists on the runner, else the buildx action), `context` (`.`), `dockerfile` (`Dockerfile`), `build_args` (newline list of KEY=VALUE), `timeout-minutes` (45). Guard: fails for fork pull requests and for any event other than push to the default branch or workflow_dispatch. Callers call it only on push to main. The droplet deploy pulls `image_ref`; it never builds.
+```yaml
+jobs:
+  build:
+    uses: askreikaco/reika-ci/.github/workflows/build-push-image.yml@v1
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image: ghcr.io/askreikaco/reika-mcp
+      # fallback_runner: my-cloud-runner   # optional second runner
+  deploy:
+    needs: build
+    runs-on: [self-hosted, reika-droplet]
+    steps:
+      - run: docker pull ${{ needs.build.outputs.image_ref }}
+      # then restart the service with that image
+```
+Limit: if the primary runner is offline, the build stays queued (it never fails), so the fallback does not start. Keep the PC runner online or change `runner` for that run.
+
 Runner: every reusable workflow takes `runner` (empty = `vars.CI_RUNNER`, then `reika-ci`). Private repos use the default; public repos may pass `runner: ubuntu-latest`.
 
 Timeout: every reusable workflow takes `timeout-minutes` (number) and applies it to its jobs, so a hung job self-fails instead of sitting `in_progress`. Defaults keep each workflow's old cap so gates still fail fast: node-app 15, php-gates 15, bricks-json-gate 10, shared-leak-check 10, css-gates 10 (its `uploads-media-only` job stays at 5). Raise it for a slow suite, e.g. `timeout-minutes: 45`.
