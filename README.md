@@ -60,7 +60,7 @@ jobs:
       test-command: 'npm test'
 ```
 
-DS strict (`ds-strict.yml`): on pull requests, checks only UI files changed vs the base (`git diff <base>...HEAD`), filtered by `paths`. Rules: `ds-strict-css` (stylesheet), `ds-strict-units` (hex colour, px/rem literal, inline numeric style), `ds-strict-carbon` (Carbon import of a component the DS exports), `ds-strict-shell` (own shell file or Carbon app-shell import), `ds-strict-class` (className not on `prefixes`). Ratchet: violations listed in `legacy` (JSON array of `{file, rule, text}`) pass, new ones fail, and entries that no longer occur are printed as "fixed, remove it". Other events print a notice and pass. Script: `scripts/ds-strict/check-ds-strict.mjs` (Node built-ins only; self-tests in `scripts/ds-strict/test/`, run in `self-test.yml`).
+DS strict (`ds-strict.yml`): on pull requests, checks only UI files changed vs the base (`git diff <base>...HEAD`), filtered by `paths`. Rules: `ds-strict-css` (stylesheet), `ds-strict-units` (hex colour, px/rem literal, inline numeric style), `ds-strict-carbon` (Carbon import of a component the DS exports), `ds-strict-shell` (own shell file or Carbon app-shell import), `ds-strict-class` (className not on `prefixes`; default `rds-,rk-,cds--`, plain-HTML apps can pass `rds-,rk-`). Ratchet: violations listed in `legacy` (JSON array of `{file, rule, text}`) pass, new ones fail, and entries that no longer occur are printed as "fixed, remove it". Other events print a notice and pass. Script: `scripts/ds-strict/check-ds-strict.mjs` (Node built-ins only; self-tests in `scripts/ds-strict/test/`, run in `self-test.yml`).
 Checkout note: the guard script is read from this repo at the called workflow's own sha (`github.job_workflow_sha`) with no token, so this repo must stay public. For a private copy, fork it or pass a token.
 ```yaml
 jobs:
@@ -69,8 +69,9 @@ jobs:
     with:
       paths: 'app/src/**'            # comma-separated globs; default src/**
       legacy: 'ds-strict-legacy.json' # default
-      prefixes: 'rds-,rk-'            # default
-      # ds-dts: 'shared/ds-exports.d.ts'  # for the carbon name rule; default node_modules/@reika-ds/react/dist/index.d.ts
+      prefixes: 'rds-,rk-,cds--'      # default; plain-HTML apps: 'rds-,rk-'
+      # ds-dts: 'shared/ds-exports.d.ts'  # optional; default fetches @reika-ds/react dist/index.d.ts from the reika-ds release
+      # ds-version: '0.5.1'           # default latest; any fetch failure warns and skips the carbon name rule
       # runner: my-label              # default reika-ci
 ```
 

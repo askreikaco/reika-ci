@@ -80,3 +80,26 @@ test('missing --base is a usage error (exit 2)', () => {
   const r = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' });
   assert.equal(r.status, 2);
 });
+
+test('default prefixes allow cds--; --prefixes rds-,rk- flags it', () => {
+  const { root, git, base } = repo();
+  writeFileSync(path.join(root, 'src', 'carbon.tsx'), 'export const c = <div className="cds--button" />;\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'feat');
+  const ok = run(root, base);
+  assert.equal(ok.status, 0, ok.stderr);
+  const plain = run(root, base, ['--prefixes', 'rds-,rk-']);
+  assert.equal(plain.status, 1, plain.stdout);
+  assert.match(plain.stderr, /src\/carbon\.tsx:1 ds-strict-class/);
+});
+
+test('runs without --ds-dts: carbon name rule off, notice printed, exit 0', () => {
+  const { root, git, base } = repo();
+  writeFileSync(path.join(root, 'src', 'imp.tsx'), "import { Button } from '@carbon/react';\nexport const x = 1;\n");
+  git('add', '.');
+  git('commit', '-q', '-m', 'feat');
+  const r = run(root, base);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /::notice::check-ds-strict: no DS declarations/);
+  assert.doesNotMatch(r.stderr, /ds-strict-carbon/);
+});

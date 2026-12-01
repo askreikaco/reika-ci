@@ -47,3 +47,11 @@ test('comments and test files are not checked for code rules', () => {
   assert.deepEqual(rules('src/a.tsx', '// color #ff0000 and 12px\n'), []);
   assert.deepEqual(rules('src/a.test.tsx', 'const c = "#ff0000";\n'), []);
 });
+
+test('class: cds-- (Carbon) prefix passes by default, flagged when prefixes are overridden', () => {
+  const byDefault = checkFile('src/a.tsx', '<div className="cds--button rds-card" />\n', { dsNames: new Set() });
+  assert.deepEqual(byDefault.map((p) => p.rule), []);
+  assert.deepEqual(rules('src/a.tsx', '<div className="cds--button" />\n'), ['ds-strict-class']);
+  const plainHtml = checkFile('src/a.tsx', '<div className="cds--button" />\n', { prefixes: ['rds-', 'rk-'] });
+  assert.deepEqual(plainHtml.map((p) => p.rule), ['ds-strict-class']);
+});

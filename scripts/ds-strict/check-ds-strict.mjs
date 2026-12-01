@@ -4,7 +4,7 @@
 // Ratchet: a violation listed in --legacy (file + rule + line text) is allowed; any new one fails.
 // Usage (from the repo root):
 //   node check-ds-strict.mjs --base <sha> [--paths 'src/**'] [--legacy ds-strict-legacy.json]
-//                            [--prefixes 'rds-,rk-'] [--ds-dts path/to/index.d.ts] [--root .]
+//                            [--prefixes 'rds-,rk-,cds--'] [--ds-dts path/to/index.d.ts] [--root .]
 // Exit: 0 clean, 1 new violations, 2 usage or config error. Node built-ins only.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ export const UI_EXTS = ['.css', '.scss', '.html', '.js', '.jsx', '.ts', '.tsx', 
 const STYLE_FILE = /\.(css|scss)$/;
 const SCRIPT_FILE = /\.(js|jsx|ts|tsx|vue)$/;
 const TEST_FILE = /(\.(test|spec)\.[jt]sx?$|(^|\/)tests?\/)/;
-const DEFAULT_PREFIXES = 'rds-,rk-';
+const DEFAULT_PREFIXES = 'rds-,rk-,cds--';
 const DEFAULT_PATHS = 'src/**';
 const DEFAULT_LEGACY = 'ds-strict-legacy.json';
 const DEFAULT_DTS = 'node_modules/@reika-ds/react/dist/index.d.ts';
@@ -52,7 +52,7 @@ export function dsExportNames(dtsText) {
 }
 
 // Rules for one changed file. Returns [{ file, line, rule, message, text }].
-export function checkFile(rel, text, { dsNames = new Set(), prefixes = ['rds-', 'rk-'] } = {}) {
+export function checkFile(rel, text, { dsNames = new Set(), prefixes = ['rds-', 'rk-', 'cds--'] } = {}) {
   const out = [];
   const raw = text.split('\n');
   const lineOf = (idx) => text.slice(0, idx).split('\n').length;
@@ -184,7 +184,7 @@ export function applyLegacy(problems, legacy, checkedFiles) {
 }
 
 // Runs the guard over changed files. `changed` overrides the git diff (used by tests).
-export function runCheck({ root, base, paths = [DEFAULT_PATHS], prefixes = ['rds-', 'rk-'], legacyPath = DEFAULT_LEGACY, dsNames = new Set(), changed }) {
+export function runCheck({ root, base, paths = [DEFAULT_PATHS], prefixes = ['rds-', 'rk-', 'cds--'], legacyPath = DEFAULT_LEGACY, dsNames = new Set(), changed }) {
   const files = (changed ?? changedFiles(root, base))
     .filter((f) => matchesAny(f, paths) && UI_EXTS.some((e) => f.endsWith(e)) && existsSync(path.resolve(root, f)));
   const problems = [];
