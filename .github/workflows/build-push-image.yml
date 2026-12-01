@@ -1,0 +1,261 @@
+# Reusable image build: build on the owner's PC build runner, push to GHCR, output the digest.
+# Droplet deploys only pull the image_ref; they never build.
+# Caller (call on push to main only, see README):
+#   jobs:
+#     build:
+#       uses: askreikaco/reika-ci/.github/workflows/build-push-image.yml@v1
+#       with:
+#         image: ghcr.io/askreikaco/reika-mcp
+#       permissions:
+#         contents: read
+#         packages: write
+name: build-push-image
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: primary runner label (owner PC build runner)
+        type: string
+        default: 'reika-pc-build'
+      fallback_runner:
+        description: second runner label, used only when the primary build did not succeed; empty = no fallback
+        type: string
+        default: ''
+      image:
+        description: image name without tag, lowercase, e.g. ghcr.io/askreikaco/reika-mcp
+        type: string
+        required: true
+      context:
+        description: build context, relative to the repo root
+        type: string
+        default: '.'
+      dockerfile:
+        description: Dockerfile path, relative to the repo root
+        type: string
+        default: 'Dockerfile'
+      build_args:
+        description: build args, one KEY=VALUE per line; empty = none
+        type: string
+        default: ''
+      timeout-minutes:
+        description: Job timeout so a hung build self-fails
+        type: number
+        default: 45
+    outputs:
+      digest:
+        description: image digest (sha256:...) of the pushed image
+        value: ${{ jobs.result.outputs.digest }}
+      image_ref:
+        description: image@digest, what the droplet deploy pulls
+        value: ${{ jobs.result.outputs.image_ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on:
+      - self-hosted
+      - ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - name: guard (push to default branch or workflow_dispatch only)
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ] && [ "$FORK" = "true" ]; then
+            echo "::error::refusing pull_request from a fork"
+            exit 1
+          fi
+          case "$EVENT" in
+            push)
+              if [ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+                echo "::error::refusing push to $REF (default branch only)"
+                exit 1
+              fi ;;
+            workflow_dispatch) ;;
+            *)
+              echo "::error::refusing event '$EVENT' (allowed: push to default branch, workflow_dispatch)"
+              exit 1 ;;
+          esac
+
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: login ghcr.io
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: setup buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: build and push
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: true
+          tags: ${{ inputs.image }}:${{ github.sha }}
+          build-args: ${{ inputs.build_args }}
+          cache-from: type=registry,ref=${{ inputs.image }}:buildcache
+          cache-to: type=registry,ref=${{ inputs.image }}:buildcache,mode=max
+          provenance: false
+
+  build-fallback:
+    needs: build
+    if: ${{ always() && inputs.fallback_runner != '' && needs.build.result != 'success' }}
+    runs-on:
+      - self-hosted
+      - ${{ inputs.fallback_runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build-action.outputs.digest || steps.build-cli.outputs.digest }}
+    steps:
+      - name: guard (push to default branch or workflow_dispatch only)
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ] && [ "$FORK" = "true" ]; then
+            echo "::error::refusing pull_request from a fork"
+            exit 1
+          fi
+          case "$EVENT" in
+            push)
+              if [ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+                echo "::error::refusing push to $REF (default branch only)"
+                exit 1
+              fi ;;
+            workflow_dispatch) ;;
+            *)
+              echo "::error::refusing event '$EVENT' (allowed: push to default branch, workflow_dispatch)"
+              exit 1 ;;
+          esac
+
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: login ghcr.io
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: setup buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: detect droplet heavy-job queue CLI
+        id: heavy
+        run: |
+          if command -v reika-heavy >/dev/null 2>&1; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: build and push via reika-heavy queue
+        id: build-cli
+        if: steps.heavy.outputs.present == 'true'
+        env:
+          IMAGE: ${{ inputs.image }}
+          SHA: ${{ github.sha }}
+          CONTEXT: ${{ inputs.context }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
+          BUILD_ARGS_IN: ${{ inputs.build_args }}
+        run: |
+          set -euo pipefail
+          meta="$RUNNER_TEMP/build-meta.json"
+          args=()
+          while IFS= read -r line; do
+            [ -n "$line" ] && args+=(--build-arg "$line")
+          done <<< "$BUILD_ARGS_IN"
+          reika-heavy image-build -- docker buildx build \
+            --file "$DOCKERFILE" \
+            --push \
+            --provenance=false \
+            --tag "$IMAGE:$SHA" \
+            --cache-from "type=registry,ref=$IMAGE:buildcache" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
+            --metadata-file "$meta" \
+            "${args[@]}" \
+            "$CONTEXT"
+          digest=$(jq -r '."containerimage.digest" // empty' "$meta")
+          case "$digest" in
+            sha256:*) echo "digest=$digest" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::no digest in $meta"; exit 1 ;;
+          esac
+
+      - name: build and push (action)
+        id: build-action
+        if: steps.heavy.outputs.present != 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: true
+          tags: ${{ inputs.image }}:${{ github.sha }}
+          build-args: ${{ inputs.build_args }}
+          cache-from: type=registry,ref=${{ inputs.image }}:buildcache
+          cache-to: type=registry,ref=${{ inputs.image }}:buildcache,mode=max
+          provenance: false
+
+  result:
+    # Picks the digest from whichever build succeeded; fails if neither did.
+    needs: [build, build-fallback]
+    if: ${{ always() }}
+    runs-on:
+      - self-hosted
+      - ${{ inputs.runner }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.pick.outputs.digest }}
+      image_ref: ${{ steps.pick.outputs.image_ref }}
+    steps:
+      - name: pick digest
+        id: pick
+        env:
+          IMAGE: ${{ inputs.image }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          BUILD_DIGEST: ${{ needs.build.outputs.digest }}
+          FALLBACK_RESULT: ${{ needs.build-fallback.result }}
+          FALLBACK_DIGEST: ${{ needs.build-fallback.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_RESULT" = "success" ] && [ -n "$BUILD_DIGEST" ]; then
+            digest="$BUILD_DIGEST"
+          elif [ "$FALLBACK_RESULT" = "success" ] && [ -n "$FALLBACK_DIGEST" ]; then
+            digest="$FALLBACK_DIGEST"
+          else
+            echo "::error::no successful build (build=$BUILD_RESULT, fallback=$FALLBACK_RESULT)"
+            exit 1
+          fi
+          {
+            echo "digest=$digest"
+            echo "image_ref=$IMAGE@$digest"
+          } >> "$GITHUB_OUTPUT"
