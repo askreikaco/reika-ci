@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: checkout head (full history for the diff)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -68,12 +68,12 @@ jobs:
           git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/php-base"
 
       - name: setup node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
       - name: checkout reika-ci gate sources (same ref as this workflow)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: askreikaco/reika-ci
           ref: ${{ github.job_workflow_sha }}
