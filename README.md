@@ -60,6 +60,20 @@ jobs:
       test-command: 'npm test'
 ```
 
+DS strict (`ds-strict.yml`): on pull requests, checks only UI files changed vs the base (`git diff <base>...HEAD`), filtered by `paths`. Rules: `ds-strict-css` (stylesheet), `ds-strict-units` (hex colour, px/rem literal, inline numeric style), `ds-strict-carbon` (Carbon import of a component the DS exports), `ds-strict-shell` (own shell file or Carbon app-shell import), `ds-strict-class` (className not on `prefixes`). Ratchet: violations listed in `legacy` (JSON array of `{file, rule, text}`) pass, new ones fail, and entries that no longer occur are printed as "fixed, remove it". Other events print a notice and pass. Script: `scripts/ds-strict/check-ds-strict.mjs` (Node built-ins only; self-tests in `scripts/ds-strict/test/`, run in `self-test.yml`).
+Checkout note: the guard script is read from this repo at the called workflow's own sha (`github.job_workflow_sha`) with no token, so this repo must stay public. For a private copy, fork it or pass a token.
+```yaml
+jobs:
+  ds:
+    uses: askreikaco/reika-ci/.github/workflows/ds-strict.yml@v1
+    with:
+      paths: 'app/src/**'            # comma-separated globs; default src/**
+      legacy: 'ds-strict-legacy.json' # default
+      prefixes: 'rds-,rk-'            # default
+      # ds-dts: 'shared/ds-exports.d.ts'  # for the carbon name rule; default node_modules/@reika-ds/react/dist/index.d.ts
+      # runner: my-label              # default reika-ci
+```
+
 Runner: every reusable workflow takes `runner` (empty = `vars.CI_RUNNER`, then `reika-ci`). Private repos use the default; public repos may pass `runner: ubuntu-latest`.
 
 Timeout: every reusable workflow takes `timeout-minutes` (number) and applies it to its jobs, so a hung job self-fails instead of sitting `in_progress`. Defaults keep each workflow's old cap so gates still fail fast: node-app 15, php-gates 15, bricks-json-gate 10, shared-leak-check 10, css-gates 10 (its `uploads-media-only` job stays at 5). Raise it for a slow suite, e.g. `timeout-minutes: 45`.

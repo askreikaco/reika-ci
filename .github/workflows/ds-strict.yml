@@ -1,0 +1,87 @@
+# Reusable DS strict guard: on pull requests, fails when a changed UI file adds raw CSS, hex/px literals,
+# Carbon components the DS already has, its own shell, or non-DS class names. Legacy violations listed in
+# the caller's legacy file are allowed (ratchet); new ones fail. Other events print a notice and pass.
+# Caller:
+#   jobs:
+#     ds:
+#       uses: askreikaco/reika-ci/.github/workflows/ds-strict.yml@v1
+#       with:
+#         paths: 'app/src/**'
+#         legacy: 'ds-strict-legacy.json'
+name: ds-strict
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: comma-separated globs of UI files, relative to the repo root (e.g. 'src/**')
+        type: string
+        default: 'src/**'
+      legacy:
+        description: JSON array of allowed legacy violations {file, rule, text}, relative to the repo root
+        type: string
+        default: 'ds-strict-legacy.json'
+      prefixes:
+        description: comma-separated class prefixes allowed on className / class
+        type: string
+        default: 'rds-,rk-'
+      ds-dts:
+        description: DS export declarations (.d.ts) for the carbon name rule, relative to the repo root; empty = default node_modules path
+        type: string
+        default: ''
+      runner:
+        description: runner label
+        type: string
+        default: 'reika-ci'
+      timeout-minutes:
+        description: Job timeout so a hung job self-fails
+        type: number
+        default: 10
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: skip outside pull requests
+        if: ${{ github.event_name != 'pull_request' }}
+        run: echo "::notice::ds-strict checks pull requests only; skipped for event ${{ github.event_name }}"
+
+      - name: checkout caller (full history for the PR base)
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Public repo: no token needed. The guard script is read at the exact sha of this called workflow.
+      - name: checkout reika-ci guard script
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: askreikaco/reika-ci
+          ref: ${{ github.job_workflow_sha }}
+          path: .reika-ci
+          persist-credentials: false
+
+      - name: setup node
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: run ds-strict
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GUARD_PATHS: ${{ inputs.paths }}
+          GUARD_LEGACY: ${{ inputs.legacy }}
+          GUARD_PREFIXES: ${{ inputs.prefixes }}
+          GUARD_DS_DTS: ${{ inputs.ds-dts }}
+        run: |
+          set -euo pipefail
+          args=(--base "$BASE_SHA" --paths "$GUARD_PATHS" --legacy "$GUARD_LEGACY" --prefixes "$GUARD_PREFIXES")
+          if [ -n "$GUARD_DS_DTS" ]; then args+=(--ds-dts "$GUARD_DS_DTS"); fi
+          node .reika-ci/scripts/ds-strict/check-ds-strict.mjs "${args[@]}"
