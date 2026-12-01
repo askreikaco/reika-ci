@@ -50,7 +50,7 @@ Excepted `!important` lines are not counted. A disable without a `-- <reason>` p
 
 Planned, not yet in this repo: Knip (dead code), Lighthouse CI (budgets), Playwright (browser tests).
 
-Node app (`node-app.yml`): install, optional build, test. Inputs: `runner`, `node-version` (22), `working-directory` (.), `install-command` (npm ci), `test-command` (npm test), `build-command` (empty = skip).
+Node app (`node-app.yml`): install, optional lint, build, test. Inputs: `runner`, `node-version` (22), `working-directory` (.), `install-command` (npm ci), `lint-command` (empty = skip), `test-command` (npm test), `build-command` (empty = skip), `vitest-max-workers` (empty = unset; sets VITEST_MAX_WORKERS), `node-options` (empty = unset; sets NODE_OPTIONS). Job sets CI=true and a per-runner npm cache under RUNNER_TOOL_CACHE.
 ```yaml
 jobs:
   ci:

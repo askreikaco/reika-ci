@@ -1,4 +1,4 @@
-# Reusable Node app CI: install, optional build, test. Runner resolves like the other gates.
+# Reusable Node app CI: install, optional lint and build, test. Runner resolves like the other gates.
 # Caller:
 #   jobs:
 #     ci:
@@ -25,12 +25,24 @@ on:
         description: dependency install command, run in working-directory
         type: string
         default: 'npm ci'
+      lint-command:
+        description: lint command, run after install; empty skips the step
+        type: string
+        default: ''
       test-command:
         description: test command, run in working-directory
         type: string
         default: 'npm test'
       build-command:
         description: build command, run before the tests; empty skips the step
+        type: string
+        default: ''
+      vitest-max-workers:
+        description: exported as VITEST_MAX_WORKERS for the job; empty leaves it unset
+        type: string
+        default: ''
+      node-options:
+        description: exported as NODE_OPTIONS for the job; empty leaves it unset
         type: string
         default: ''
 
@@ -41,10 +53,30 @@ jobs:
   test:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'reika-ci' }}
     timeout-minutes: 15
+    env:
+      CI: 'true'
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
     steps:
+      - name: runner env
+        # runs before checkout: default working-directory does not exist yet
+        working-directory: ${{ runner.temp }}
+        env:
+          INPUT_VITEST_MAX_WORKERS: ${{ inputs.vitest-max-workers }}
+          INPUT_NODE_OPTIONS: ${{ inputs.node-options }}
+        run: |
+          set -euo pipefail
+          # per-runner npm cache: avoids ~/.npm races between parallel runners on one host
+          mkdir -p "$RUNNER_TOOL_CACHE/npm-cache"
+          echo "npm_config_cache=$RUNNER_TOOL_CACHE/npm-cache" >> "$GITHUB_ENV"
+          if [ -n "$INPUT_VITEST_MAX_WORKERS" ]; then
+            echo "VITEST_MAX_WORKERS=$INPUT_VITEST_MAX_WORKERS" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$INPUT_NODE_OPTIONS" ]; then
+            echo "NODE_OPTIONS=$INPUT_NODE_OPTIONS" >> "$GITHUB_ENV"
+          fi
+
       - name: checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -57,6 +89,10 @@ jobs:
 
       - name: install
         run: ${{ inputs.install-command }}
+
+      - name: lint
+        if: inputs.lint-command != ''
+        run: ${{ inputs.lint-command }}
 
       - name: build
         if: inputs.build-command != ''
