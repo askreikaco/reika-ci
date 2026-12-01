@@ -60,6 +60,8 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
     steps:
       - name: runner env
+        # runs before checkout: default working-directory does not exist yet
+        working-directory: ${{ runner.temp }}
         env:
           INPUT_VITEST_MAX_WORKERS: ${{ inputs.vitest-max-workers }}
           INPUT_NODE_OPTIONS: ${{ inputs.node-options }}
