@@ -65,10 +65,9 @@ jobs:
           echo "bad fixture: exit 1 as expected"
 
   node-app:
-    # Reusable workflow on our runner: same-repo PRs and pushes only, so fork PR code never reaches our machines.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     uses: ./.github/workflows/node-app.yml
     with:
+      runner: ubuntu-latest   # public repo: hosted runner; fork PRs stay off our machines
       working-directory: tests/fixtures/node-app
       install-command: 'npm install --ignore-scripts'
       test-command: 'npm test'

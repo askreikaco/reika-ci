@@ -60,6 +60,6 @@ jobs:
       test-command: 'npm test'
 ```
 
-Runner: every reusable workflow takes `runner` (empty = `vars.CI_RUNNER`, then `reika-ci`). No GitHub-hosted labels.
+Runner: every reusable workflow takes `runner` (empty = `vars.CI_RUNNER`, then `reika-ci`). Private repos use the default; public repos may pass `runner: ubuntu-latest`.
 
 License: Apache-2.0.
