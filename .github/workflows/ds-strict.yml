@@ -1,0 +1,134 @@
+# Reusable DS strict guard: on pull requests, fails when a changed UI file adds raw CSS, hex/px literals,
+# Carbon components the DS already has, its own shell, or non-DS class names. Legacy violations listed in
+# the caller's legacy file are allowed (ratchet); new ones fail. Other events print a notice and pass.
+# Caller:
+#   jobs:
+#     ds:
+#       uses: askreikaco/reika-ci/.github/workflows/ds-strict.yml@v1
+#       with:
+#         paths: 'app/src/**'
+#         legacy: 'ds-strict-legacy.json'
+name: ds-strict
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: comma-separated globs of UI files, relative to the repo root (e.g. 'src/**')
+        type: string
+        default: 'src/**'
+      legacy:
+        description: JSON array of allowed legacy violations {file, rule, text}, relative to the repo root
+        type: string
+        default: 'ds-strict-legacy.json'
+      prefixes:
+        description: comma-separated class prefixes allowed on className / class
+        type: string
+        default: 'rds-,rk-,cds--'
+      ds-dts:
+        description: DS export declarations (.d.ts) for the carbon name rule, relative to the repo root; empty = fetch from the reika-ds release (ds-version), then default node_modules path
+        type: string
+        default: ''
+      ds-version:
+        description: '@reika-ds/react version to fetch for the carbon name rule (x.y.z or latest); used only when ds-dts is empty. Any fetch failure warns and runs without the rule'
+        type: string
+        default: 'latest'
+      runner:
+        description: runner label
+        type: string
+        default: 'reika-ci'
+      timeout-minutes:
+        description: Job timeout so a hung job self-fails
+        type: number
+        default: 10
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: skip outside pull requests
+        if: ${{ github.event_name != 'pull_request' }}
+        run: echo "::notice::ds-strict checks pull requests only; skipped for event ${{ github.event_name }}"
+
+      - name: checkout caller (full history for the PR base)
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Public repo: no token needed. The guard script is read at the exact sha of this called workflow.
+      - name: checkout reika-ci guard script
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: askreikaco/reika-ci
+          ref: ${{ github.job_workflow_sha }}
+          path: .reika-ci
+          persist-credentials: false
+
+      - name: setup node
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      # Public release download, no token. Never fails the caller: any problem warns and leaves no file,
+      # so the guard runs without the carbon name rule. Skipped when the caller passes its own ds-dts.
+      - name: fetch DS declarations from the reika-ds release (carbon name rule)
+        id: dts
+        if: ${{ github.event_name == 'pull_request' && inputs.ds-dts == '' }}
+        env:
+          DS_VERSION: ${{ inputs.ds-version }}
+          DTS_DIR: ${{ runner.temp }}/ds-dts
+        run: |
+          if [[ ! "$DS_VERSION" =~ ^(latest|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::warning::ds-strict: ds-version '$DS_VERSION' is not latest or x.y.z; running without the carbon name rule"
+            exit 0
+          fi
+          # set -e does not apply inside an if-condition subshell, so every step checks its own exit.
+          if (
+            if [ "$DS_VERSION" = latest ]; then
+              base="https://github.com/askreikaco/reika-ds/releases/latest/download"
+            else
+              base="https://github.com/askreikaco/reika-ds/releases/download/v$DS_VERSION"
+            fi
+            tmp="$(mktemp -d "$DTS_DIR.XXXX")" || exit 1
+            curl -fsSL --retry 2 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || exit 1
+            if [ "$DS_VERSION" = latest ]; then
+              asset="$(awk '$2 ~ /^reika-ds-react-[0-9]+\.[0-9]+\.[0-9]+\.tgz$/ {print $2; exit}' "$tmp/SHA256SUMS")"
+            else
+              asset="reika-ds-react-$DS_VERSION.tgz"
+            fi
+            expected="$(awk -v a="$asset" '$2 == a {print $1; exit}' "$tmp/SHA256SUMS")"
+            [ -n "$expected" ] || exit 1
+            curl -fsSL --retry 2 -o "$tmp/$asset" "$base/$asset" || exit 1
+            echo "$expected  $tmp/$asset" | sha256sum -c - || exit 1
+            tar -xzf "$tmp/$asset" -C "$tmp" package/dist/index.d.ts || exit 1
+            mkdir -p "$DTS_DIR/out" || exit 1
+            cp "$tmp/package/dist/index.d.ts" "$DTS_DIR/out/index.d.ts" || exit 1
+          ); then
+            echo "path=$DTS_DIR/out/index.d.ts" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ds-strict: could not fetch @reika-ds/react $DS_VERSION declarations from the reika-ds release; running without the carbon name rule"
+          fi
+
+      - name: run ds-strict
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GUARD_PATHS: ${{ inputs.paths }}
+          GUARD_LEGACY: ${{ inputs.legacy }}
+          GUARD_PREFIXES: ${{ inputs.prefixes }}
+          GUARD_DS_DTS: ${{ inputs.ds-dts }}
+          FETCHED_DS_DTS: ${{ steps.dts.outputs.path }}
+        run: |
+          set -euo pipefail
+          args=(--base "$BASE_SHA" --paths "$GUARD_PATHS" --legacy "$GUARD_LEGACY" --prefixes "$GUARD_PREFIXES")
+          dts="$GUARD_DS_DTS"
+          if [ -z "$dts" ]; then dts="$FETCHED_DS_DTS"; fi
+          if [ -n "$dts" ]; then args+=(--ds-dts "$dts"); fi
+          node .reika-ci/scripts/ds-strict/check-ds-strict.mjs "${args[@]}"
