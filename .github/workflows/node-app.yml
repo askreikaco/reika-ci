@@ -1,0 +1,66 @@
+# Reusable Node app CI: install, optional build, test. Runner resolves like the other gates.
+# Caller:
+#   jobs:
+#     ci:
+#       uses: askreikaco/reika-ci/.github/workflows/node-app.yml@v1
+#       with:
+#         test-command: 'npm test'
+name: node-app
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: runner label; empty uses vars.CI_RUNNER, then reika-ci
+        type: string
+        default: ''
+      node-version:
+        description: Node.js version for actions/setup-node
+        type: string
+        default: '22'
+      working-directory:
+        description: folder with package.json, relative to the repo root
+        type: string
+        default: '.'
+      install-command:
+        description: dependency install command, run in working-directory
+        type: string
+        default: 'npm ci'
+      test-command:
+        description: test command, run in working-directory
+        type: string
+        default: 'npm test'
+      build-command:
+        description: build command, run before the tests; empty skips the step
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'reika-ci' }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: install
+        run: ${{ inputs.install-command }}
+
+      - name: build
+        if: inputs.build-command != ''
+        run: ${{ inputs.build-command }}
+
+      - name: test
+        run: ${{ inputs.test-command }}

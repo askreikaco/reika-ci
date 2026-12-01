@@ -64,6 +64,14 @@ jobs:
           test "$rc" -eq 1 || { echo "::error::expected exit 1 for bad fixture, got $rc"; exit 1; }
           echo "bad fixture: exit 1 as expected"
 
+  node-app:
+    uses: ./.github/workflows/node-app.yml
+    with:
+      runner: ubuntu-latest   # public repo: hosted runner; fork PRs stay off our machines
+      working-directory: tests/fixtures/node-app
+      install-command: 'npm install --ignore-scripts'
+      test-command: 'npm test'
+
   php-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5

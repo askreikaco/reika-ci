@@ -9,5 +9,7 @@ permissions:
 jobs:
   leak:
     uses: ./.github/workflows/shared-leak-check.yml
+    with:
+      runner: ubuntu-latest   # public repo: hosted runner (fork PRs never reach our machines)
     secrets:
       LEAK_DENYLIST: ${{ secrets.LEAK_DENYLIST }}
