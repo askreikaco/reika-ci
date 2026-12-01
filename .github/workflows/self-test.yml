@@ -70,7 +70,9 @@ jobs:
       runner: ubuntu-latest   # public repo: hosted runner; fork PRs stay off our machines
       working-directory: tests/fixtures/node-app
       install-command: 'npm install --ignore-scripts'
+      lint-command: 'node --version'
       test-command: 'npm test'
+      node-options: '--max-old-space-size=512'
 
   php-lint:
     runs-on: ubuntu-latest
