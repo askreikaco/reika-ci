@@ -62,6 +62,6 @@ jobs:
 
 Runner: every reusable workflow takes `runner` (empty = `vars.CI_RUNNER`, then `reika-ci`). Private repos use the default; public repos may pass `runner: ubuntu-latest`.
 
-Timeout: every reusable workflow takes `timeout-minutes` (number, default 30) and applies it to each of its jobs, so a hung job self-fails instead of sitting `in_progress`. Raise it for a slow suite, e.g. `timeout-minutes: 45`.
+Timeout: every reusable workflow takes `timeout-minutes` (number) and applies it to its jobs, so a hung job self-fails instead of sitting `in_progress`. Defaults keep each workflow's old cap so gates still fail fast: node-app 15, php-gates 15, bricks-json-gate 10, shared-leak-check 10, css-gates 10 (its `uploads-media-only` job stays at 5). Raise it for a slow suite, e.g. `timeout-minutes: 45`.
 
 License: Apache-2.0.
