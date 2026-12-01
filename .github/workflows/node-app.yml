@@ -13,6 +13,10 @@ on:
         description: runner label; empty uses vars.CI_RUNNER, then reika-ci
         type: string
         default: ''
+      timeout-minutes:
+        description: Job timeout so a hung job self-fails
+        type: number
+        default: 30
       node-version:
         description: Node.js version for actions/setup-node
         type: string
@@ -52,7 +56,7 @@ permissions:
 jobs:
   test:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'reika-ci' }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
       CI: 'true'
     defaults:

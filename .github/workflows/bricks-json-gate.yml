@@ -25,6 +25,10 @@ on:
         description: runner label; empty uses vars.CI_RUNNER, then reika-ci
         type: string
         default: ''
+      timeout-minutes:
+        description: Job timeout so a hung job self-fails
+        type: number
+        default: 30
 
 permissions:
   contents: read
@@ -32,7 +36,7 @@ permissions:
 jobs:
   ratchet:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'reika-ci' }}
-    timeout-minutes: 10
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - name: checkout caller snapshot branch (HEAD and HEAD~1)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
