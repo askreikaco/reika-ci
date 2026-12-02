@@ -43,3 +43,14 @@ test('ratchet: fixed legacy entries are reported only for checked files', () => 
   assert.equal(fresh.length, 0);
   assert.deepEqual(fixed.map((e) => e.file), ['src/a.tsx']);
 });
+
+test('legacy violation below comments is legacy, not new', () => {
+  const src = '// comment one\n/* comment\n two */\nconst c = "#ff0000";\n';
+  const problems = hit('src/a.tsx', src);
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0].line, 4);
+  const legacy = [{ file: 'src/a.tsx', rule: 'ds-strict-units', text: 'const c = "#ff0000";' }];
+  const { fresh, fixed } = applyLegacy(problems, legacy, checked);
+  assert.equal(fresh.length, 0);
+  assert.equal(fixed.length, 0);
+});
