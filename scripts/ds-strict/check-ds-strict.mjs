@@ -32,12 +32,12 @@ const CLASS_ATTR = /\b(?:className|class)\s*=\s*(?:\{([^}]*)\}|"([^"]*)"|'([^']*
 const CLASS_LITERAL = /'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`/g;
 const CARBON_IMPORT = /import\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]@carbon\/react['"]/g;
 
+// Comments are blanked to spaces, never deleted: the result has the same length and the same line breaks
+// (\n and \r) as the input, so offsets matched in the stripped text point at the same place in the original.
 export const stripComments = (text) =>
   text
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .split('\n')
-    .map((l) => l.replace(/(^|\s)\/\/.*$/, '$1'))
-    .join('\n');
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\r\n]/g, ' '))
+    .replace(/(^|[^\S\r\n])\/\/[^\r\n]*/gm, (m, pre) => pre + ' '.repeat(m.length - pre.length));
 
 // Export names of a .d.ts barrel (value exports only, aliases resolve to the exported name).
 export function dsExportNames(dtsText) {
