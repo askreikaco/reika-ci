@@ -55,7 +55,7 @@ jobs:
 
       - name: checkout caller (full history for the PR base)
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -63,7 +63,7 @@ jobs:
       # Public repo: no token needed. The guard script is read at the exact sha of this called workflow.
       - name: checkout reika-ci guard script
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: askreikaco/reika-ci
           ref: ${{ github.job_workflow_sha }}
